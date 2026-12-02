@@ -1,10 +1,14 @@
 {
   "development": {
-    "username": "admin",
-    "password": "Aemd0185",
-    "database": "contest_db",
-    "host": "localhost",
-    "port": 8888,
+    "use_env_variable": "DATABASE_URL",
+    "dialect": "postgres"
+  },
+  "test": {
+    "use_env_variable": "DATABASE_URL",
+    "dialect": "postgres"
+  },
+  "production": {
+    "use_env_variable": "DATABASE_URL",
     "dialect": "postgres"
   }
 }

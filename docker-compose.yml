@@ -1,0 +1,69 @@
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: contest_postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: Aemd0185
+      POSTGRES_DB: contest_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d contest_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongo:
+    image: mongo:7
+    container_name: contest_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./contest-api
+    container_name: contest_backend
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://admin:Aemd0185@postgres:5432/contest_db
+      MONGO_URI: mongodb://mongo:27017/contest_db
+      JWT_SECRET: super_secret_key_change_me_12345
+      JWT_EXPIRES_IN: 1h
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./contest-frontend
+      args:
+        VITE_API_URL: http://localhost:3000
+    container_name: contest_frontend
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  mongodata:

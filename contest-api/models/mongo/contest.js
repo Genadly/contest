@@ -16,8 +16,8 @@ const commentSchema = new mongoose.Schema({
 const contestSchema = new mongoose.Schema({
   title: { type: String, required: true },
   description: { type: String, required: true },
-  startDate: { type: Date, required: true }, 
-  endDate: { type: Date, required: true },   
+  startDate: { type: Date, required: false }, 
+  endDate: { type: Date, required: false },   
   status: { type: String, enum: ['draft', 'active', 'finished'], default: 'draft' },
   tags: [String],                        
   entries: [entrySchema],                

@@ -27,7 +27,7 @@ const io = new Server(server, {
   }
 });
 
-const port = 3000;
+const port = process.env.PORT || 3000;
 
 app.use(express.json());
 app.use(cors());
@@ -192,6 +192,10 @@ app.post('/contests/:id/tags', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
 });
 
 app.use((req, res) => {
