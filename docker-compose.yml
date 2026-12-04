@@ -41,6 +41,9 @@ services:
       MONGO_URI: mongodb://mongo:27017/contest_db
       JWT_SECRET: super_secret_key_change_me_12345
       JWT_EXPIRES_IN: 1h
+      CLOUDINARY_CLOUD_NAME: ql8dspbe
+      CLOUDINARY_API_KEY: 342991164819462
+      CLOUDINARY_API_SECRET: WKCIpnsrnIasykVRd01xkMRWyjg
     depends_on:
       postgres:
         condition: service_healthy

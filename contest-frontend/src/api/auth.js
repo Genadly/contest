@@ -6,8 +6,8 @@ export const login = async (email, password) => {
   return data.token;
 };
 
-export const register = async (email, password) => {
-  const { data } = await api.post('/auth/register', { email, password });
+export const register = async (nickname, email, password) => {
+  const { data } = await api.post('/auth/register', { nickname, email, password });
   return data;
 };
 

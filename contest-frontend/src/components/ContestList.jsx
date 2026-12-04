@@ -71,45 +71,56 @@ export default function ContestList() {
 
   const addContest = async (data) => {
     const tempId = `temp-${Date.now()}`;
-    const optimistic = { id: tempId, ...data, status: data.status || 'draft' };
+    const optimistic = { _id: tempId, ...data, status: data.status || 'draft' };
     setContests(prev => [...prev, optimistic]);
 
     try {
       const { data: created } = await createContest(data);
-      setContests(prev => prev.map(c => c.id === tempId ? created : c));
+      setContests(prev => prev.map(c =>
+        (c._id === tempId || c.id === tempId) ? created : c
+      ));
     } catch (err) {
-      setContests(prev => prev.filter(c => c.id !== tempId));
+      setContests(prev => prev.filter(c =>
+        c._id !== tempId && c.id !== tempId
+      ));
       alert(err.response?.data?.error || 'Не удалось создать конкурс');
     }
   };
 
   const deleteContest = async (id) => {
-    const removed = contests.find(c => c.id === id);
-    setContests(prev => prev.filter(c => c.id !== id));
-
+    const removed = contests.find(c => c._id === id || c.id === id);
+    setContests(prev => prev.filter(c => (c._id !== id && c.id !== id)));
     try {
       await apiDeleteContest(id);
     } catch (err) {
-      setContests(prev => [...prev, removed].sort((a, b) => a.id - b.id));
-      alert(err.response?.data?.error || 'Не удалось удалить конкурс');
+      setContests(prev => [...prev, removed].sort((a, b) =>
+        (a._id || a.id).toString().localeCompare((b._id || b.id).toString())
+      ));
+      alert('Не удалось удалить');
     }
   };
 
   const updateContest = async (id, data) => {
-    const old = contests.find(c => c.id === id);
-    setContests(prev => prev.map(c => c.id === id ? { ...c, ...data } : c));
+    const old = contests.find(c => c._id === id || c.id === id);
+    setContests(prev => prev.map(c =>
+      (c._id === id || c.id === id) ? { ...c, ...data } : c
+    ));
 
     try {
       const { data: updated } = await apiUpdateContest(id, data);
-      setContests(prev => prev.map(c => c.id === id ? updated : c));
+      setContests(prev => prev.map(c =>
+        (c._id === id || c.id === id) ? updated : c
+      ));
     } catch (err) {
-      setContests(prev => prev.map(c => c.id === id ? old : c));
+      setContests(prev => prev.map(c =>
+        (c._id === id || c.id === id) ? old : c
+      ));
       alert(err.response?.data?.error || 'Не удалось обновить конкурс');
     }
   };
 
   const changeStatus = (id, status) => {
-    const contest = contests.find(c => c.id === id);
+    const contest = contests.find(c => c._id === id || c.id === id);
     if (!contest) return;
     updateContest(id, {
       title: contest.title,
@@ -154,7 +165,7 @@ export default function ContestList() {
         <ul className={styles.list}>
           {contests.map(contest => (
             <ContestItem
-              key={contest.id}
+              key={contest._id || contest.id}
               contest={contest}
               canEdit={isAdmin}
               onDelete={deleteContest}
