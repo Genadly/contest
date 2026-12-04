@@ -1,180 +1,184 @@
-import { useState, useEffect } from 'react';
-import {
-  fetchContests,
-  createContest,
-  updateContest as apiUpdateContest,
-  deleteContest as apiDeleteContest
-} from '../api/contests';
-import { getProfile } from '../api/auth';
-import ContestForm from './ContestForm';
-import ContestItem from './ContestItem';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom'; // ← Добавили для переходов
+import { fetchContests } from '../api/contests';
+import { logout } from '../api/auth';           // ← Функция выхода
+import ContestCard from './ContestCard';
 import styles from './ContestList.module.css';
 
-export default function ContestList() {
+export default function ContestList({ user, isAdmin, onSelectContest }) {
   const [contests, setContests] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [user, setUser] = useState(null);
-
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  
+  const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState(null);
 
-  // Debounce поиска — 1500 мс
+  // Состояние для выпадающего меню
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const navigate = useNavigate();
+
+  // Закрытие меню по клику вне его
+  const menuRef = useRef();
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 1500);
+    const handleClickOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setIsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Дебаунс поиска
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 500);
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Загрузка конкурсов с гарантированной задержкой 1.5 сек
-  const loadContests = async () => {
+  const loadContests = useCallback(async (isNewSearch = false) => {
+    if (loading || (!hasMore && !isNewSearch)) return;
+    
     setLoading(true);
     setError(null);
+    const currentOffset = isNewSearch ? 0 : offset;
+
     try {
-      const [response] = await Promise.all([
-        fetchContests({ search: debouncedSearch }),
-        new Promise(resolve => setTimeout(resolve, 1500))
-      ]);
-      setContests(response.data);
+      const { data } = await fetchContests({ 
+        search: debouncedSearch, 
+        limit: 4, 
+        offset: currentOffset 
+      });
+
+      if (isNewSearch) {
+        setContests(data.items);
+        setOffset(4);
+      } else {
+        setContests(prev => [...prev, ...data.items]);
+        setOffset(prev => prev + 4);
+      }
+      setHasMore(data.hasMore);
     } catch (err) {
-      setError(err.response?.data?.error || 'Не удалось загрузить конкурсы');
+      setError('Ошибка при загрузке конкурсов');
     } finally {
       setLoading(false);
     }
-  };
+  }, [debouncedSearch, offset, hasMore, loading]);
 
-  // Загрузка профиля — один раз при монтировании
-  const loadProfile = async () => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      setUser(null);
-      return;
-    }
-    try {
-      const data = await getProfile();
-      setUser(data);
-    } catch {
-      setUser(null);
-    }
-  };
-
-  // Профиль загружаем один раз
   useEffect(() => {
-    loadProfile();
-  }, []);
-
-  // Конкурсы — при изменении поиска (и при монтировании)
-  useEffect(() => {
-    loadContests();
+    setOffset(0);
+    setHasMore(true);
+    loadContests(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
-  const isAdmin = user?.role === 'admin';
-
-  const addContest = async (data) => {
-    const tempId = `temp-${Date.now()}`;
-    const optimistic = { _id: tempId, ...data, status: data.status || 'draft' };
-    setContests(prev => [...prev, optimistic]);
-
-    try {
-      const { data: created } = await createContest(data);
-      setContests(prev => prev.map(c =>
-        (c._id === tempId || c.id === tempId) ? created : c
-      ));
-    } catch (err) {
-      setContests(prev => prev.filter(c =>
-        c._id !== tempId && c.id !== tempId
-      ));
-      alert(err.response?.data?.error || 'Не удалось создать конкурс');
-    }
-  };
-
-  const deleteContest = async (id) => {
-    const removed = contests.find(c => c._id === id || c.id === id);
-    setContests(prev => prev.filter(c => (c._id !== id && c.id !== id)));
-    try {
-      await apiDeleteContest(id);
-    } catch (err) {
-      setContests(prev => [...prev, removed].sort((a, b) =>
-        (a._id || a.id).toString().localeCompare((b._id || b.id).toString())
-      ));
-      alert('Не удалось удалить');
-    }
-  };
-
-  const updateContest = async (id, data) => {
-    const old = contests.find(c => c._id === id || c.id === id);
-    setContests(prev => prev.map(c =>
-      (c._id === id || c.id === id) ? { ...c, ...data } : c
-    ));
-
-    try {
-      const { data: updated } = await apiUpdateContest(id, data);
-      setContests(prev => prev.map(c =>
-        (c._id === id || c.id === id) ? updated : c
-      ));
-    } catch (err) {
-      setContests(prev => prev.map(c =>
-        (c._id === id || c.id === id) ? old : c
-      ));
-      alert(err.response?.data?.error || 'Не удалось обновить конкурс');
-    }
-  };
-
-  const changeStatus = (id, status) => {
-    const contest = contests.find(c => c._id === id || c.id === id);
-    if (!contest) return;
-    updateContest(id, {
-      title: contest.title,
-      description: contest.description,
-      status
+  // Бесконечный скролл
+  const observer = useRef();
+  const lastContestRef = useCallback(node => {
+    if (loading) return;
+    if (observer.current) observer.current.disconnect();
+    observer.current = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && hasMore) {
+        loadContests(false);
+      }
     });
+    if (node) observer.current.observe(node);
+  }, [loading, hasMore, loadContests]);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
   };
-
-  if (loading) {
-    return <p className={styles.loading}>Загрузка…</p>;
-  }
-
-  if (error) {
-    return (
-      <div className={styles.error}>
-        <p>{error}</p>
-        <button className={styles.retry} onClick={loadContests}>
-          Повторить
-        </button>
-      </div>
-    );
-  }
 
   return (
-    <div className={styles.wrapper}>
-      {isAdmin && <ContestForm onAdd={addContest} />}
+    <div className={styles.container}>
+      {/* ХЭДЕР */}
+      <header className={styles.header}>
+        {/* Левая часть (пустая, для баланса) */}
+        <div className={styles.leftSection}></div>
+        
+        {/* Центр (Логотип) */}
+        <h1 className={styles.logo}>Momento</h1>
 
-      <div className={styles.controls}>
-        <input
-          className={styles.search}
-          type="text"
-          placeholder="Поиск конкурсов…"
+        {/* Правая часть (Профиль) */}
+        <div className={styles.rightSection}></div>
+          <div className={styles.profileWrap} ref={menuRef}>
+            <button 
+              className={styles.profileBtn} 
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+            >
+              {user?.nickname || 'Гость'}
+              <span className={styles.arrow}>{isMenuOpen ? '▲' : '▼'}</span>
+            </button>
+
+          {isMenuOpen && (
+            <div className={styles.dropdown}>
+              {isAdmin ? (
+                <>
+                  <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); /* логика модалки */ alert('Модалка создания конкурса в разработке'); }}>
+                    ✨ Создать конкурс
+                  </button>
+                  <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); navigate('/admin/users'); }}>
+                    👥 Пользователи
+                  </button>
+                </>
+              ) : (
+                <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); navigate('/profile'); }}>
+                  👤 Мой аккаунт
+                </button>
+              )}
+              <div className={styles.divider}></div>
+              <button className={`${styles.dropItem} ${styles.logout}`} onClick={handleLogout}>
+                🚪 Выйти
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* ПОИСК ПО ЦЕНТРУ */}
+      <div className={styles.searchSection}>
+        <input 
+          type="text" 
+          placeholder="Найти свой идеальный конкурс..." 
+          className={styles.searchInput}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <p className={styles.stats}>Всего: {contests.length}</p>
       </div>
 
-      {contests.length === 0 ? (
-        <p className={styles.empty}>Конкурсов пока нет</p>
+      {error && <p className={styles.error}>{error}</p>}
+      
+      {/* СЕТКА КОНКУРСОВ (исправлен баг с зависанием) */}
+      {contests.length === 0 && !loading ? (
+        <div className={styles.emptyState}>
+          <p>Ничего не найдено 🔍</p>
+          <span>Попробуйте изменить запрос</span>
+        </div>
       ) : (
-        <ul className={styles.list}>
-          {contests.map(contest => (
-            <ContestItem
-              key={contest._id || contest.id}
-              contest={contest}
-              canEdit={isAdmin}
-              onDelete={deleteContest}
-              onUpdate={updateContest}
-              onStatusChange={changeStatus}
-            />
-          ))}
-        </ul>
+        <div className={styles.grid}>
+          {contests.map((contest, index) => {
+            if (contests.length === index + 1) {
+              return (
+                <div ref={lastContestRef} key={contest._id}>
+                  <ContestCard contest={contest} onClick={() => onSelectContest(contest._id)} />
+                </div>
+              );
+            }
+            return (
+              <ContestCard 
+                key={contest._id} 
+                contest={contest} 
+                onClick={() => onSelectContest(contest._id)} 
+              />
+            );
+          })}
+        </div>
       )}
+
+      {loading && <p className={styles.loading}>Загрузка...</p>}
+      {!hasMore && contests.length > 0 && <p className={styles.endText}>Вы посмотрели все конкурсы</p>}
     </div>
   );
 }

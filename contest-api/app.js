@@ -3,12 +3,14 @@ const cors = require('cors');
 const authRoutes = require('./routes/auth');
 const contestRoutes = require('./routes/contests');
 const uploadRoutes = require('./routes/upload');
+const userRoutes = require('./routes/users');
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 app.use('/upload', uploadRoutes);
+app.use('/users', userRoutes);
 
 // Healthcheck (для Docker)
 app.get('/health', (req, res) => {

@@ -1,100 +1,151 @@
+
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 
-// ------------------------------------------------------------
-// POST /auth/register — регистрация (с ником)
-// ------------------------------------------------------------
+// Данные пользователя, которые разрешено возвращать клиенту
+const getPublicUser = (user) => ({
+  id: user.id,
+  nickname: user.nickname,
+  email: user.email,
+  role: user.role,
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt
+});
+
+// POST /auth/register
 exports.register = async (req, res, next) => {
   try {
-    const { nickname, email, password } = req.body;
+    let { nickname, email, password } = req.body;
+
+    if (
+      typeof nickname !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string'
+    ) {
+      return res.status(400).json({
+        error: 'Никнейм, email и пароль обязательны'
+      });
+    }
+
+    nickname = nickname.trim();
+    email = email.trim().toLowerCase();
 
     if (!nickname || !email || !password) {
-      return res.status(400).json({ error: 'Никнейм, email и пароль обязательны' });
+      return res.status(400).json({
+        error: 'Никнейм, email и пароль обязательны'
+      });
     }
+
     if (password.length < 6) {
-      return res.status(400).json({ error: 'Пароль должен быть не короче 6 символов' });
+      return res.status(400).json({
+        error: 'Пароль должен содержать минимум 6 символов'
+      });
     }
 
-    // Проверяем уникальность email
-    const existingEmail = await User.findOne({ where: { email } });
+    const existingEmail = await User.findOne({
+      where: { email }
+    });
+
     if (existingEmail) {
-      return res.status(409).json({ error: 'Пользователь с таким email уже существует' });
+      return res.status(409).json({
+        error: 'Пользователь с таким email уже существует'
+      });
     }
 
-    // Проверяем уникальность никнейма
-    const existingNick = await User.findOne({ where: { nickname } });
-    if (existingNick) {
-      return res.status(409).json({ error: 'Этот никнейм уже занят' });
+    const existingNickname = await User.findOne({
+      where: { nickname }
+    });
+
+    if (existingNickname) {
+      return res.status(409).json({
+        error: 'Этот никнейм уже занят'
+      });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await User.create({ nickname, email, passwordHash });
 
-    res.status(201).json({
-      id: user.id,
-      nickname: user.nickname,
-      email: user.email,
-      role: user.role
+    const user = await User.create({
+      nickname,
+      email,
+      passwordHash
     });
+
+    return res.status(201).json(getPublicUser(user));
   } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      const field = err.errors?.[0]?.path;
+
+      return res.status(409).json({
+        error: field === 'nickname'
+          ? 'Этот никнейм уже занят'
+          : 'Пользователь с таким email уже существует'
+      });
+    }
+
     next(err);
   }
 };
 
-// ------------------------------------------------------------
-// POST /auth/login — вход (добавляем ник в JWT)
-// ------------------------------------------------------------
+// POST /auth/login
 exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email и пароль обязательны' });
+    if (
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !email.trim() ||
+      !password
+    ) {
+      return res.status(400).json({
+        error: 'Email и пароль обязательны'
+      });
     }
 
-    const user = await User.findOne({ where: { email } });
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const user = await User.findOne({
+      where: { email: normalizedEmail }
+    });
+
     if (!user) {
-      return res.status(401).json({ error: 'Неверный email или пароль' });
+      return res.status(401).json({
+        error: 'Неверный email или пароль'
+      });
     }
 
-    const isValid = await bcrypt.compare(password, user.passwordHash);
-    if (!isValid) {
-      return res.status(401).json({ error: 'Неверный email или пароль' });
-    }
-
-    // Генерируем токен, добавляя nickname
-    const token = jwt.sign(
-      { 
-        id: user.id, 
-        email: user.email, 
-        nickname: user.nickname, // <-- добавили
-        role: user.role 
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user.passwordHash
     );
 
-    res.json({ token });
+    if (!isPasswordValid) {
+      return res.status(401).json({
+        error: 'Неверный email или пароль'
+      });
+    }
+
+    // В JWT храним только идентификатор пользователя
+    const token = jwt.sign(
+      { id: user.id },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: process.env.JWT_EXPIRES_IN || '1h'
+      }
+    );
+
+    return res.json({ token });
   } catch (err) {
     next(err);
   }
 };
 
-// ------------------------------------------------------------
-// GET /auth/profile — получение профиля
-// ------------------------------------------------------------
+// GET /auth/profile
 exports.profile = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.user.id, {
-      attributes: ['id', 'nickname', 'email', 'role', 'createdAt'] // <-- добавили nickname
-    });
-    
-    if (!user) {
-      return res.status(404).json({ error: 'Пользователь не найден' });
-    }
-    
-    res.json(user);
+    // Актуальные данные уже получены middleware auth
+    return res.json(req.user);
   } catch (err) {
     next(err);
   }
