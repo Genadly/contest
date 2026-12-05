@@ -54,7 +54,11 @@ const serializeContest = (contest, user) => {
   const votes = data.votes || [];
 
   const entries = (data.entries || [])
-    .filter((entry) => admin || entry.status === 'approved')
+    .filter((entry) =>
+      admin ||
+      entry.status === 'approved' ||
+      (userId && entry.authorId === userId)
+    )
     .map((entry) => {
       const entryId = String(entry._id);
 
