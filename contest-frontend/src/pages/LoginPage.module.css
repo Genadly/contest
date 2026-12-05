@@ -1,0 +1,36 @@
+
+.page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+  overflow: hidden;
+
+  background:
+    radial-gradient(
+      circle at top right,
+      #1e1b4b 0%,
+      #0f172a 50%,
+      #020617 100%
+    );
+}
+
+.backgroundGlow {
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.10) 0%,
+    rgba(236, 72, 153, 0.04) 45%,
+    transparent 70%
+  );
+
+  pointer-events: none;
+}

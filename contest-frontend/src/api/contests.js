@@ -14,3 +14,9 @@ export const updateContest = (id, data) =>
 
 export const deleteContest = (id) =>
   api.delete(`/contests/${id}`);
+
+export const addContestEntry = (id, data) =>
+  api.post(`/contests/${id}/entries`, data);
+
+export const deleteContestEntry = (contestId, entryId) =>
+  api.delete(`/contests/${contestId}/entries/${entryId}`);

@@ -1,45 +1,134 @@
+
 .form {
-  background: var(--color-surface);
-  padding: 1.25rem;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  margin-bottom: 1.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 20px;
+  width: 100%;
 }
 
-.input {
-  padding: 0.7rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  font-size: 0.95rem;
+.heading {
+  margin-bottom: 4px;
+}
+
+.heading h2 {
+  color: #f8fafc;
+  font-size: 1.6rem;
+  margin: 0 0 8px;
+}
+
+.heading p {
+  color: #94a3b8;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.field label {
+  color: #e2e8f0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.input,
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  background: #0f172a;
+  color: #f8fafc;
   font-family: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.input:focus {
-  outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+.input:focus,
+.textarea:focus {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: #64748b;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 100px;
+}
+
+.input[type="date"] {
+  color-scheme: dark;
+}
+
+.dateRow {
+  display: flex;
+  gap: 15px;
+}
+
+.hint {
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.error {
+  padding: 12px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  color: #fca5a5;
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 5px;
+}
+
+.button,
+.cancelButton {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 9px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
 }
 
 .button {
-  padding: 0.7rem 1.2rem;
-  background: var(--color-primary);
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s, transform 0.1s;
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  color: white;
 }
 
-.button:hover {
-  background: var(--color-primary-hover);
+.button:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgba(236, 72, 153, 0.3);
+  transform: translateY(-1px);
 }
 
-.button:active {
-  transform: scale(0.98);
+.cancelButton {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cancelButton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.button:disabled,
+.cancelButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

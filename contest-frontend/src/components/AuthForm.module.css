@@ -1,67 +1,225 @@
+
 .form {
-  max-width: 400px;
-  margin: 2rem auto;
-  padding: 2rem;
-  background: var(--color-surface);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  position: relative;
+  z-index: 1;
+
+  width: 440px;
+  padding: 42px;
+
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 22px;
+
+  background: rgba(30, 27, 75, 0.55);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: 22px;
+
+  backdrop-filter: blur(18px);
+
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.35),
+    0 0 35px rgba(139, 92, 246, 0.08);
 }
 
-.title {
+.header {
   text-align: center;
-  font-size: 1.3rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 4px;
+}
+
+.logo {
+  font-size: 2.5rem;
+  font-weight: 900;
+  letter-spacing: 3px;
+
+  background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.subtitle {
+  margin-top: 8px;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  color: #e2e8f0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.input,
+.passwordWrap {
+  width: 100%;
+  min-height: 48px;
+
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+
+  transition: all 0.2s ease;
 }
 
 .input {
-  padding: 0.7rem 0.9rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  font-size: 0.95rem;
+  padding: 0 15px;
+
+  color: #f8fafc;
   font-family: inherit;
+  font-size: 0.92rem;
 }
 
-.input:focus {
+.input::placeholder,
+.passwordInput::placeholder {
+  color: #64748b;
+}
+
+.input:focus,
+.passwordWrap:focus-within {
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  border-color: #ec4899;
+  background: rgba(2, 6, 23, 0.65);
+  box-shadow: 0 0 0 3px rgba(236, 72, 153, 0.12);
 }
 
-.button {
-  padding: 0.7rem 1.2rem;
-  background: var(--color-primary);
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.button:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
-
-.button:disabled {
+.input:disabled,
+.passwordInput:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.switch {
+.passwordWrap {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.passwordInput {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0 15px;
+
+  color: #f8fafc;
   background: transparent;
   border: none;
-  color: var(--color-primary);
-  font-size: 0.85rem;
+  outline: none;
+
+  font-family: inherit;
+  font-size: 0.92rem;
+}
+
+.passwordToggle {
+  flex-shrink: 0;
+  padding: 0 13px;
+
+  color: #a78bfa;
+  background: transparent;
+  border: none;
+
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+
   cursor: pointer;
-  text-decoration: underline;
+  transition: color 0.2s;
+}
+
+.passwordToggle:hover {
+  color: #ec4899;
+}
+
+.inputError {
+  border-color: #ef4444 !important;
+}
+
+.fieldError {
+  color: #f87171;
+  font-size: 0.78rem;
 }
 
 .error {
-  color: var(--color-danger);
+  padding: 12px 14px;
+
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 9px;
+
   font-size: 0.85rem;
   text-align: center;
+}
+
+.submitButton {
+  min-height: 49px;
+  margin-top: 2px;
+
+  color: #ffffff;
+  background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
+  border: none;
+  border-radius: 11px;
+
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+
+  cursor: pointer;
+  transition: all 0.25s ease;
+
+  box-shadow: 0 5px 18px rgba(139, 92, 246, 0.2);
+}
+
+.submitButton:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(236, 72, 153, 0.25);
+  filter: brightness(1.08);
+}
+
+.submitButton:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.submitButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.switch {
+  padding: 0;
+  color: #ec4899;
+
+  background: transparent;
+  border: none;
+
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.switch:hover {
+  color: #c084fc;
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

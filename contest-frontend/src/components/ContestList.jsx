@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom'; // ← Добавили для переходов
-import { fetchContests } from '../api/contests';
+import { fetchContests, createContest } from '../api/contests';
+
+import ContestForm from './ContestForm';
 import { logout } from '../api/auth';           // ← Функция выхода
 import ContestCard from './ContestCard';
 import styles from './ContestList.module.css';
@@ -17,6 +19,7 @@ export default function ContestList({ user, isAdmin, onSelectContest }) {
 
   // Состояние для выпадающего меню
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const navigate = useNavigate();
 
   // Закрытие меню по клику вне его
@@ -91,6 +94,23 @@ export default function ContestList({ user, isAdmin, onSelectContest }) {
     navigate('/login');
   };
 
+  const handleCreateContest = async (contestData) => {
+    await createContest(contestData);
+
+    // Обновляем список конкурсов
+    const { data } = await fetchContests({
+      search: debouncedSearch,
+      limit: 4,
+      offset: 0
+    });
+
+    setContests(data.items);
+    setOffset(4);
+    setHasMore(data.hasMore);
+
+    setIsCreateModalOpen(false);
+  };
+
   return (
     <div className={styles.container}>
       {/* ХЭДЕР */}
@@ -116,7 +136,13 @@ export default function ContestList({ user, isAdmin, onSelectContest }) {
             <div className={styles.dropdown}>
               {isAdmin ? (
                 <>
-                  <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); /* логика модалки */ alert('Модалка создания конкурса в разработке'); }}>
+                  <button
+                    className={styles.dropItem}
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      setIsCreateModalOpen(true);
+                    }}
+                  >
                     ✨ Создать конкурс
                   </button>
                   <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); navigate('/admin/users'); }}>
@@ -136,6 +162,23 @@ export default function ContestList({ user, isAdmin, onSelectContest }) {
           )}
         </div>
       </header>
+
+      {isCreateModalOpen && (
+        <div
+          className={styles.modalOverlay}
+          onClick={() => setIsCreateModalOpen(false)}
+        >
+          <div
+            className={styles.modal}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ContestForm
+              onAdd={handleCreateContest}
+              onCancel={() => setIsCreateModalOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {/* ПОИСК ПО ЦЕНТРУ */}
       <div className={styles.searchSection}>
