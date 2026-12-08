@@ -115,51 +115,69 @@ export default function ContestList({ user, isAdmin, onSelectContest }) {
     <div className={styles.container}>
       {/* ХЭДЕР */}
       <header className={styles.header}>
-        {/* Левая часть (пустая, для баланса) */}
         <div className={styles.leftSection}></div>
-        
-        {/* Центр (Логотип) */}
+
         <h1 className={styles.logo}>Momento</h1>
 
-        {/* Правая часть (Профиль) */}
-        <div className={styles.rightSection}></div>
+        <div className={styles.rightSection}>
           <div className={styles.profileWrap} ref={menuRef}>
-            <button 
-              className={styles.profileBtn} 
+            <button
+              className={styles.profileBtn}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
             >
               {user?.nickname || 'Гость'}
-              <span className={styles.arrow}>{isMenuOpen ? '▲' : '▼'}</span>
+              <span className={styles.arrow}>
+                {isMenuOpen ? '▲' : '▼'}
+              </span>
             </button>
 
-          {isMenuOpen && (
-            <div className={styles.dropdown}>
-              {isAdmin ? (
-                <>
+            {isMenuOpen && (
+              <div className={styles.dropdown}>
+                {isAdmin ? (
+                  <>
+                    <button
+                      className={styles.dropItem}
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setIsCreateModalOpen(true);
+                      }}
+                    >
+                      ✨ Создать конкурс
+                    </button>
+
+                    <button
+                      className={styles.dropItem}
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        navigate('/admin/users');
+                      }}
+                    >
+                      👥 Пользователи
+                    </button>
+                  </>
+                ) : (
                   <button
                     className={styles.dropItem}
                     onClick={() => {
                       setIsMenuOpen(false);
-                      setIsCreateModalOpen(true);
+                      navigate('/profile');
                     }}
                   >
-                    ✨ Создать конкурс
+                    👤 Мой аккаунт
                   </button>
-                  <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); navigate('/admin/users'); }}>
-                    👥 Пользователи
-                  </button>
-                </>
-              ) : (
-                <button className={styles.dropItem} onClick={() => { setIsMenuOpen(false); navigate('/profile'); }}>
-                  👤 Мой аккаунт
+                )}
+
+                <div className={styles.divider}></div>
+
+                <button
+                  className={`${styles.dropItem} ${styles.logout}`}
+                  onClick={handleLogout}
+                >
+                  🚪 Выйти
                 </button>
-              )}
-              <div className={styles.divider}></div>
-              <button className={`${styles.dropItem} ${styles.logout}`} onClick={handleLogout}>
-                🚪 Выйти
-              </button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

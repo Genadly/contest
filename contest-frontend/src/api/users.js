@@ -16,3 +16,9 @@ export const deleteUser = (id) => {
 export const updateMyProfile = (data) => {
   return api.put('/users/me', data);
 };
+
+export const deleteMyAccount = (currentPassword) => {
+  return api.delete('/users/me', {
+    data: { currentPassword }
+  });
+};

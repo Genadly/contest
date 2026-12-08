@@ -2,6 +2,7 @@
 const { Op } = require('sequelize');
 const bcrypt = require('bcrypt');
 const { User } = require('../models');
+const Contest = require('../models/mongo/contest');
 
 // GET /users?search=&page=1
 exports.getAllUsers = async (req, res, next) => {
@@ -46,7 +47,6 @@ exports.getAllUsers = async (req, res, next) => {
   }
 };
 
-
 // PATCH /users/:id/role
 exports.updateUserRole = async (req, res, next) => {
   try {
@@ -90,7 +90,6 @@ exports.updateUserRole = async (req, res, next) => {
   }
 };
 
-
 // DELETE /users/:id
 exports.deleteUser = async (req, res, next) => {
   try {
@@ -120,7 +119,6 @@ exports.deleteUser = async (req, res, next) => {
   }
 };
 
-
 // PUT /users/me
 exports.updateMyProfile = async (req, res, next) => {
   try {
@@ -132,7 +130,7 @@ exports.updateMyProfile = async (req, res, next) => {
       });
     }
 
-    const { nickname, email, password } = req.body;
+    const { nickname, email, password, currentPassword } = req.body;
 
     if (
       nickname === undefined &&
@@ -180,6 +178,26 @@ exports.updateMyProfile = async (req, res, next) => {
         });
       }
 
+      if (
+        typeof currentPassword !== 'string' ||
+        !currentPassword
+      ) {
+        return res.status(400).json({
+          error: 'Введите текущий пароль'
+        });
+      }
+
+      const isPasswordValid = await bcrypt.compare(
+        currentPassword,
+        user.passwordHash
+      );
+
+      if (!isPasswordValid) {
+        return res.status(400).json({
+          error: 'Текущий пароль указан неверно'
+        });
+      }
+
       user.passwordHash = await bcrypt.hash(password, 10);
     }
 
@@ -213,6 +231,97 @@ exports.updateMyProfile = async (req, res, next) => {
       });
     }
 
+    next(err);
+  }
+};
+
+// DELETE /users/me
+exports.deleteMyAccount = async (req, res, next) => {
+  try {
+    const user = req.currentUser;
+
+    if (!user) {
+      return res.status(401).json({
+        error: 'Пользователь не найден'
+      });
+    }
+
+    const { currentPassword } = req.body;
+
+    if (
+      typeof currentPassword !== 'string' ||
+      !currentPassword
+    ) {
+      return res.status(400).json({
+        error: 'Введите текущий пароль'
+      });
+    }
+
+    // Проверяем текущий пароль
+    const isPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash
+    );
+
+    if (!isPasswordValid) {
+      return res.status(400).json({
+        error: 'Текущий пароль указан неверно'
+      });
+    }
+
+    const userId = Number(user.id);
+
+    // Находим ID всех работ пользователя
+    const contestsWithEntries = await Contest.find({
+      'entries.authorId': userId
+    }).select('entries._id');
+
+    const deletedEntryIds = contestsWithEntries.flatMap(contest =>
+      contest.entries.map(entry => entry._id)
+    );
+
+    // Удаляем работы пользователя и его голоса,
+    // включая голоса за работы, которые будут удалены
+    await Contest.updateMany(
+      {},
+      {
+        $pull: {
+          entries: {
+            authorId: userId
+          },
+          votes: {
+            $or: [
+              { userId },
+              { entryId: { $in: deletedEntryIds } }
+            ]
+          }
+        }
+      }
+    );
+
+    // Если удалённая работа была победителем,
+    // сбрасываем победителя конкурса
+    if (deletedEntryIds.length > 0) {
+      await Contest.updateMany(
+        {
+          winnerId: { $in: deletedEntryIds }
+        },
+        {
+          $set: {
+            winnerId: null
+          }
+        }
+      );
+    }
+
+    // Удаляем пользователя из SQL-базы
+    await user.destroy();
+
+    return res.json({
+      message: 'Аккаунт успешно удалён'
+    });
+
+  } catch (err) {
     next(err);
   }
 };

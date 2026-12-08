@@ -9,16 +9,20 @@ const {
   getAllUsers,
   updateUserRole,
   deleteUser,
-  updateMyProfile
+  updateMyProfile,
+  deleteMyAccount
 } = require('../controllers/userController');
 
 // Редактирование собственного профиля
 // Доступно любому авторизованному пользователю
 router.put('/me', auth, updateMyProfile);
 
+// Самостоятельное удаление аккаунта
+router.delete('/me', auth, deleteMyAccount);
+
 // Все остальные маршруты доступны только администратору
+router.delete('/:id', auth, isAdmin, deleteUser);
 router.get('/', auth, isAdmin, getAllUsers);
 router.patch('/:id/role', auth, isAdmin, updateUserRole);
-router.delete('/:id', auth, isAdmin, deleteUser);
 
 module.exports = router;

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Contest = require('../models/mongo/contest');
+const { cloudinary } = require('../config/cloudinary');
 
 const CONTEST_STATUSES = ['draft', 'active', 'finished'];
 const ENTRY_STATUSES = ['pending', 'approved', 'rejected'];
@@ -17,6 +18,90 @@ const ALLOWED_UPDATE_FIELDS = [
 const isAdmin = (req) => req.user?.role === 'admin';
 
 const isValidId = (id) => mongoose.isValidObjectId(id);
+
+// Получаем public_id изображения из URL Cloudinary
+const getCloudinaryPublicId = (imageUrl) => {
+  if (!imageUrl || typeof imageUrl !== 'string') {
+    return null;
+  }
+
+  try {
+    const url = new URL(imageUrl);
+
+    // Не трогаем изображения, загруженные не в Cloudinary
+    if (url.hostname !== 'res.cloudinary.com') {
+      return null;
+    }
+
+    const uploadMarker = '/upload/';
+    const uploadIndex = url.pathname.indexOf(uploadMarker);
+
+    if (uploadIndex === -1) {
+      return null;
+    }
+
+    const path = url.pathname
+      .slice(uploadIndex + uploadMarker.length)
+      .split('/');
+
+    // В URL Cloudinary находим версию файла (например, v123456789)
+    const versionIndex = path.findIndex(
+      (part) => /^v\d+$/.test(part)
+    );
+
+    if (versionIndex === -1) {
+      return null;
+    }
+
+    const publicIdParts = path.slice(versionIndex + 1);
+
+    if (publicIdParts.length === 0) {
+      return null;
+    }
+
+    // Убираем расширение файла
+    const lastPart = publicIdParts.length - 1;
+    publicIdParts[lastPart] = publicIdParts[lastPart].replace(/\.[^.]+$/, '');
+
+    return decodeURIComponent(publicIdParts.join('/'));
+  } catch (error) {
+    return null;
+  }
+};
+
+// Удаляем одно изображение из Cloudinary
+const deleteCloudinaryImage = async (imageUrl) => {
+  const publicId = getCloudinaryPublicId(imageUrl);
+
+  if (!publicId) return;
+
+  const result = await cloudinary.uploader.destroy(publicId, {
+    resource_type: 'image'
+  });
+
+  if (result.result === 'error') {
+    throw new Error(`Не удалось удалить изображение Cloudinary: ${publicId}`);
+  }
+};
+
+// Удаляем несколько изображений из Cloudinary
+const deleteCloudinaryImages = async (imageUrls) => {
+  const publicIds = [
+    ...new Set(
+      imageUrls
+        .map(getCloudinaryPublicId)
+        .filter(Boolean)
+    )
+  ];
+
+  await Promise.all(
+    publicIds.map((publicId) =>
+      cloudinary.uploader.destroy(publicId, {
+        resource_type: 'image'
+      })
+    )
+  );
+};
 
 const escapeRegex = (value) => {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -83,8 +168,71 @@ const serializeContest = (contest, user) => {
     ...data,
     entries,
     entriesCount: entries.length,
-    votesCount: votes.length
+    votesCount: votes.length,
+    winnerIds: data.status === 'finished'
+      ? determineWinners({ ...data, votes })
+      : []
   };
+};
+
+const determineWinner = (contest) => {
+  const approvedEntries = contest.entries.filter(
+    (entry) => entry.status === 'approved'
+  );
+
+  if (approvedEntries.length === 0 || contest.votes.length === 0) {
+    return null;
+  }
+
+  const voteCounts = approvedEntries.map((entry) => ({
+    entryId: entry._id,
+    votes: contest.votes.filter(
+      (vote) => String(vote.entryId) === String(entry._id)
+    ).length
+  }));
+
+  const maxVotes = Math.max(...voteCounts.map((entry) => entry.votes));
+
+  if (maxVotes === 0) {
+    return null;
+  }
+
+  const winners = voteCounts.filter(
+    (entry) => entry.votes === maxVotes
+  );
+
+  if (winners.length !== 1) {
+    return null;
+  }
+
+  return winners[0].entryId;
+};
+
+const determineWinners = (contest) => {
+  const approvedEntries = contest.entries.filter(
+    (entry) => entry.status === 'approved'
+  );
+
+  if (approvedEntries.length === 0 || contest.votes.length === 0) {
+    return [];
+  }
+
+  const voteCounts = approvedEntries.map((entry) => ({
+    entryId: entry._id,
+    votes: contest.votes.filter(
+      (vote) => String(vote.entryId) === String(entry._id)
+    ).length
+  }));
+
+  const maxVotes = Math.max(...voteCounts.map((entry) => entry.votes));
+
+  if (maxVotes === 0) {
+    return [];
+  }
+
+  return voteCounts
+    .filter((entry) => entry.votes === maxVotes)
+    .map((entry) => String(entry.entryId));
 };
 
 // Уведомляем подключённых пользователей об изменении голосов
@@ -367,6 +515,11 @@ exports.update = async (req, res, next) => {
 
     Object.assign(contest, updates);
 
+    // При завершении конкурса определяем победителя
+    if (updates.status === 'finished' && contest.status === 'finished') {
+      contest.winnerId = determineWinner(contest);
+    }
+
     await contest.save();
 
     return res.json(
@@ -386,13 +539,25 @@ exports.remove = async (req, res, next) => {
       });
     }
 
-    const contest = await Contest.findByIdAndDelete(req.params.id);
+    const contest = await Contest.findById(req.params.id);
 
     if (!contest) {
       return res.status(404).json({
         error: 'Конкурс не найден'
       });
     }
+
+    // Собираем обложку конкурса и фотографии всех работ
+    const imageUrls = [
+      contest.coverImage,
+      ...contest.entries.map((entry) => entry.photoUrl)
+    ];
+
+    // Удаляем все изображения из Cloudinary
+    await deleteCloudinaryImages(imageUrls);
+
+    // После очистки Cloudinary удаляем сам конкурс
+    await contest.deleteOne();
 
     return res.status(204).send();
   } catch (err) {
@@ -462,6 +627,16 @@ exports.addEntry = async (req, res, next) => {
       });
     }
 
+      const existingEntry = contest.entries.find(
+      (entry) => String(entry.authorId) === String(req.user.id)
+    );
+
+    if (existingEntry) {
+      return res.status(409).json({
+        error: 'Вы уже отправили работу на этот конкурс'
+      });
+    }
+
     contest.entries.push({
       authorId: req.user.id,
       authorName: req.user.nickname,
@@ -514,6 +689,10 @@ exports.removeEntry = async (req, res, next) => {
       });
     }
 
+    // Сначала удаляем фотографию работы из Cloudinary
+    await deleteCloudinaryImage(entry.photoUrl);
+
+    // Удаляем работу из конкурса
     contest.entries.pull(entryId);
 
     // Голоса за удалённую работу тоже удаляются
@@ -526,6 +705,186 @@ exports.removeEntry = async (req, res, next) => {
     }
 
     await contest.save();
+
+    return res.json(
+      serializeContest(contest, req.user)
+    );
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /contests/:id/entries/:entryId
+exports.updateEntry = async (req, res, next) => {
+  try {
+    const { id, entryId } = req.params;
+    const body = req.body || {};
+
+    // Проверяем ID конкурса и работы
+    if (!isValidId(id) || !isValidId(entryId)) {
+      return res.status(400).json({
+        error: 'Некорректный ID конкурса или работы'
+      });
+    }
+
+    // Разрешаем изменять только описание и фотографию
+    const allowedFields = ['photoUrl', 'description'];
+    const receivedFields = Object.keys(body);
+
+    if (
+      receivedFields.length === 0 ||
+      receivedFields.some((field) => !allowedFields.includes(field))
+    ) {
+      return res.status(400).json({
+        error: 'Переданы пустые или недопустимые данные для обновления'
+      });
+    }
+
+    const hasPhotoUrl = Object.prototype.hasOwnProperty.call(
+      body,
+      'photoUrl'
+    );
+
+    const hasDescription = Object.prototype.hasOwnProperty.call(
+      body,
+      'description'
+    );
+
+    // Проверяем описание, если оно передано
+    if (
+      hasDescription &&
+      typeof body.description !== 'string'
+    ) {
+      return res.status(400).json({
+        error: 'Некорректное описание работы'
+      });
+    }
+
+    // Проверяем фотографию, если она передана
+    let newPhotoUrl;
+
+    if (hasPhotoUrl) {
+      if (
+        typeof body.photoUrl !== 'string' ||
+        !body.photoUrl.trim()
+      ) {
+        return res.status(400).json({
+          error: 'Некорректный URL фотографии'
+        });
+      }
+
+      try {
+        newPhotoUrl = new URL(body.photoUrl.trim());
+      } catch {
+        return res.status(400).json({
+          error: 'Некорректный URL фотографии'
+        });
+      }
+
+      if (newPhotoUrl.protocol !== 'https:') {
+        return res.status(400).json({
+          error: 'Фотография должна иметь HTTPS URL'
+        });
+      }
+
+      newPhotoUrl = newPhotoUrl.href;
+    }
+
+    // Ищем конкурс
+    const contest = await Contest.findById(id);
+
+    if (!contest) {
+      return res.status(404).json({
+        error: 'Конкурс не найден'
+      });
+    }
+
+    // Ищем работу внутри конкурса
+    const entry = contest.entries.id(entryId);
+
+    if (!entry) {
+      return res.status(404).json({
+        error: 'Работа не найдена'
+      });
+    }
+
+    // Редактировать работу может только её автор
+    if (String(entry.authorId) !== String(req.user.id)) {
+      return res.status(403).json({
+        error: 'Нет прав для редактирования этой работы'
+      });
+    }
+
+    // Редактирование доступно только во время активного конкурса
+    if (
+      contest.status !== 'active' ||
+      !isContestInPeriod(contest)
+    ) {
+      return res.status(400).json({
+        error: 'Редактировать работы можно только во время активного конкурса'
+      });
+    }
+
+    // Определяем, какие данные действительно изменились
+    const photoChanged =
+      hasPhotoUrl && newPhotoUrl !== entry.photoUrl;
+
+    // Сохраняем адрес старой фотографии до обновления
+    const oldPhotoUrl = entry.photoUrl;
+
+    const newDescription = hasDescription
+      ? body.description.trim()
+      : entry.description;
+
+    const descriptionChanged =
+      hasDescription && newDescription !== entry.description;
+
+    // Если изменений нет, ничего не сохраняем и не сбрасываем
+    if (!photoChanged && !descriptionChanged) {
+      return res.json(
+        serializeContest(contest, req.user)
+      );
+    }
+
+    // Обновляем фотографию
+    if (photoChanged) {
+      entry.photoUrl = newPhotoUrl;
+
+      // Удаляем все голоса за эту работу
+      contest.votes = contest.votes.filter(
+        (vote) => String(vote.entryId) !== String(entryId)
+      );
+
+      // Если работа была победителем, сбрасываем победителя
+      if (String(contest.winnerId) === String(entryId)) {
+        contest.winnerId = null;
+      }
+    }
+
+    // Обновляем описание
+    if (descriptionChanged) {
+      entry.description = newDescription;
+    }
+
+    // Любое реальное изменение требует повторной модерации
+    entry.status = 'pending';
+
+    await contest.save();
+
+    // После успешного сохранения удаляем старую фотографию
+    if (photoChanged) {
+      try {
+        await deleteCloudinaryImage(oldPhotoUrl);
+      } catch (cloudinaryError) {
+        console.error(
+          'Ошибка удаления старой фотографии из Cloudinary:',
+          cloudinaryError
+        );
+      }
+
+      // Уведомляем пользователей, если изменились голоса
+      emitVoteUpdate(req, contest);
+    }
 
     return res.json(
       serializeContest(contest, req.user)
@@ -627,7 +986,7 @@ exports.vote = async (req, res, next) => {
           }
         }
       ],
-      { new: true }
+      { new: true, updatePipeline: true }
     );
 
     if (!updatedContest) {
@@ -703,7 +1062,7 @@ exports.removeVote = async (req, res, next) => {
           }
         }
       ],
-      { new: true }
+      { new: true, updatePipeline: true }
     );
 
     if (!updatedContest) {
@@ -734,9 +1093,9 @@ exports.moderateEntry = async (req, res, next) => {
       });
     }
 
-    if (!['approved', 'rejected'].includes(status)) {
+    if (!['approved', 'rejected', 'pending'].includes(status)) {
       return res.status(400).json({
-        error: 'Допустимые статусы: approved, rejected'
+        error: 'Допустимые статусы: approved, rejected, pending'
       });
     }
 
@@ -758,16 +1117,17 @@ exports.moderateEntry = async (req, res, next) => {
 
     entry.status = status;
 
-    // Если работа отклонена, голоса за неё удаляются
-    if (status === 'rejected') {
-      contest.votes = contest.votes.filter(
-        (vote) => String(vote.entryId) !== String(entryId)
-      );
+  // Если работа отклонена или возвращена на модерацию,
+  // голоса за неё удаляются
+  if (status === 'rejected' || status === 'pending') {
+    contest.votes = contest.votes.filter(
+      (vote) => String(vote.entryId) !== String(entryId)
+    );
 
-      if (String(contest.winnerId) === String(entryId)) {
-        contest.winnerId = null;
-      }
+    if (String(contest.winnerId) === String(entryId)) {
+      contest.winnerId = null;
     }
+  }
 
     await contest.save();
 
@@ -815,6 +1175,59 @@ exports.addTag = async (req, res, next) => {
     return res.json(
       serializeContest(contest, req.user)
     );
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /contests/my/entries
+exports.getMyEntries = async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+
+    const contests = await Contest.find({
+      'entries.authorId': userId
+    }).sort({ createdAt: -1 });
+
+    const items = [];
+
+    for (const contest of contests) {
+      const data = contest.toObject();
+      const votes = data.votes || [];
+
+      const entries = (data.entries || [])
+        .filter(
+          (entry) => String(entry.authorId) === String(userId)
+        )
+        .map((entry) => {
+          const entryVotes = votes.filter(
+            (vote) => String(vote.entryId) === String(entry._id)
+          );
+
+          return {
+            ...entry,
+            voteCount: entryVotes.length
+          };
+        });
+
+      if (entries.length > 0) {
+        items.push({
+          contestId: String(data._id),
+          contestTitle: data.title,
+          contestStatus: data.status,
+          contestEndDate: data.endDate,
+          entries
+        });
+      }
+    }
+
+    return res.json({
+      items,
+      total: items.reduce(
+        (sum, item) => sum + item.entries.length,
+        0
+      )
+    });
   } catch (err) {
     next(err);
   }
